@@ -25,7 +25,8 @@ jobs:
       - name: Exercise existing Q behavior against the generated artifact
         run: |
           cp q.min.js q.js
-          ./node_modules/.bin/jasmine-node spec/q-spec.js
+          ./node_modules/.bin/jasmine-node spec/q-spec.js | tee "$RUNNER_TEMP/jasmine.log"
+          grep -Eq '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped' "$RUNNER_TEMP/jasmine.log"
   legacy-windows:
     runs-on: windows-2022
     steps:
@@ -37,6 +38,7 @@ jobs:
           node-version: '20'
       - run: npm install --ignore-scripts --no-audit
       - run: npm run minify
+      - run: npm install --prefix "$env:RUNNER_TEMP\legacy-q-tests" --no-save --ignore-scripts --no-audit jasmine-node@1.11.0 walkdir@0.0.7
       - name: Verify official Node 0.6 binary and run existing Q consumers
         shell: pwsh
         run: |
@@ -44,8 +46,10 @@ jobs:
           Invoke-WebRequest -Uri 'https://nodejs.org/dist/v0.6.21/x64/node.exe' -OutFile $node
           if ((Get-FileHash -Algorithm SHA256 $node).Hash -ne 'e08f24eea007b5ffe730b1bc55ce97f1f9bb994b92563986d2efc909935b05ff') { throw 'Node checksum mismatch' }
           Copy-Item q.min.js q.js -Force
-          & $node node_modules/jasmine-node/bin/jasmine-node spec/q-spec.js
+          $output = & $node (Join-Path $env:RUNNER_TEMP 'legacy-q-tests/node_modules/jasmine-node/bin/jasmine-node') spec/q-spec.js 2>&1
+          $output | Write-Output
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (($output -join "`n") -match '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped')) { throw 'Jasmine did not execute its existing specs' }
   conformance:
     runs-on: ubuntu-22.04
     steps:
@@ -56,7 +60,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit
-      - run: npm test
+      - run: |
+          npm test | tee "$RUNNER_TEMP/conformance.log"
+          grep -Eq '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped' "$RUNNER_TEMP/conformance.log"
+          grep -Eq '[1-9][0-9]* passing' "$RUNNER_TEMP/conformance.log"
   audit:
     runs-on: ubuntu-22.04
     steps:
