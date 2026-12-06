@@ -2,8 +2,6 @@
 
 var Q = require("../q");
 
-exports.resolved = Q.resolve;
-exports.deferred = Q.defer;
 exports.fulfilled = Q.resolve;
 exports.rejected = Q.reject;
 exports.pending = function () {
