@@ -48,7 +48,7 @@
     "opener": "*",
     "promises-aplus-tests": "1.x",
     "uglify-js": "^3.19.3",
-    "matcha": "~0.2.0"
+    "tinybench": "6.2.5"
   },
   "overrides": {
     "jasmine-node": { "underscore": "^1.13.8", "gaze": { "globule": { "glob": "^14.0.6", "minimatch": "^11.0.5" } } },
@@ -63,7 +63,7 @@
   "scripts": {
     "test": "jasmine-node spec && promises-aplus-tests spec/aplus-adapter",
     "test-browser": "opener spec/q-spec.html",
-    "benchmark": "matcha",
+    "benchmark": "node benchmark/run.js",
     "lint": "jshint q.js",
     "cover": "c8 --reporter=html --reports-dir=cover_html node node_modules/jasmine-node/bin/jasmine-node spec && opener cover_html/index.html",
     "minify": "uglifyjs q.js --compress arrows=false --mangle --output q.min.js",
