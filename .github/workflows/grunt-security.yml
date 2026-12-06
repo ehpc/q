@@ -61,9 +61,32 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit
       - run: |
+          set -o pipefail
           npm test | tee "$RUNNER_TEMP/conformance.log"
           grep -Eq '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped' "$RUNNER_TEMP/conformance.log"
           grep -Eq '[1-9][0-9]* passing' "$RUNNER_TEMP/conformance.log"
+  promises-aplus:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - run: ./node_modules/.bin/promises-aplus-tests spec/aplus-adapter
+  coverage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - run: ./node_modules/.bin/c8 --reporter=html --reports-dir=cover_html node node_modules/jasmine-node/bin/jasmine-node spec
   audit:
     runs-on: ubuntu-22.04
     steps:
