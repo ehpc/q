@@ -119,4 +119,5 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --ignore-scripts --no-audit
+      - run: node -e 'const p = require("electron/package.json"); console.log(JSON.stringify({name:p.name,version:p.version,description:p.description,repository:p.repository,main:p.main}))'
       - run: npm audit
