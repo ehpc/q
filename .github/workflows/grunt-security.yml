@@ -76,6 +76,28 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit
       - run: ./node_modules/.bin/promises-aplus-tests spec/aplus-adapter
+  watcher:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - name: Run autotest and observe a real file change
+        run: |
+          ./node_modules/.bin/jasmine-node --autotest spec/q-spec.js > "$RUNNER_TEMP/watch.log" 2>&1 &
+          pid=$!
+          trap 'kill $pid 2>/dev/null || true' EXIT
+          for i in {1..20}; do grep -q 'Watching for changes' "$RUNNER_TEMP/watch.log" && break; sleep 1; done
+          grep -q 'Watching for changes' "$RUNNER_TEMP/watch.log"
+          sleep 1
+          printf '\n' >> spec/q-spec.js
+          for i in {1..20}; do grep -q 'q-spec.js was changed' "$RUNNER_TEMP/watch.log" && [ "$(grep -c 'Finished in' "$RUNNER_TEMP/watch.log")" -ge 2 ] && break; sleep 1; done
+          grep -q 'q-spec.js was changed' "$RUNNER_TEMP/watch.log"
+          [ "$(grep -c 'Finished in' "$RUNNER_TEMP/watch.log")" -ge 2 ]
   coverage:
     runs-on: ubuntu-22.04
     steps:
