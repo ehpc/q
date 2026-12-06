@@ -50,6 +50,13 @@
     "uglify-js": "^3.19.3",
     "matcha": "~0.2.0"
   },
+  "overrides": {
+    "promises-aplus-tests": {
+      "mocha": { ".": "^12.0.3", "glob": "^14.0.6", "minimatch": "^11.0.5" },
+      "sinon": "^22.1.0",
+      "underscore": "^1.13.8"
+    }
+  },
   "scripts": {
     "test": "jasmine-node spec && promises-aplus-tests spec/aplus-adapter",
     "test-browser": "opener spec/q-spec.html",
