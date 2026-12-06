@@ -85,6 +85,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit
+      - run: node -e 'console.log(require("fs").readdirSync("node_modules/promises-aplus-tests/lib/tests").filter(x => x.endsWith(".js")).sort())'
       - run: ./node_modules/.bin/promises-aplus-tests spec/aplus-adapter
   legacy-promises-aplus:
     runs-on: ubuntu-22.04
