@@ -26,6 +26,11 @@ jobs:
         run: |
           cp q.min.js q.js
           ./node_modules/.bin/jasmine-node spec/q-spec.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '0.6.21'
+      - name: Exercise existing Q behavior on Node 0.6
+        run: ./node_modules/.bin/jasmine-node spec/q-spec.js
   audit:
     runs-on: ubuntu-22.04
     steps:
