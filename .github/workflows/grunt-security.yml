@@ -26,7 +26,17 @@ jobs:
         run: |
           cp q.min.js q.js
           ./node_modules/.bin/jasmine-node spec/q-spec.js
-  legacy-windows:      - run: npm install --no-save --ignore-scripts --no-audit walkdir@0.0.7
+  legacy-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --ignore-scripts --no-audit
+      - run: npm install --no-save --ignore-scripts --no-audit walkdir@0.0.7
       - run: npm run minify
       - name: Verify official Node 0.6 binary and run existing Q consumers
         shell: pwsh
