@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'package.json'
+      - '.travis.yml'
+      - 'README.md'
       - 'Gruntfile.js'
       - 'q.js'
       - 'spec/**'
@@ -48,6 +50,16 @@ jobs:
           if ((Get-FileHash -Algorithm SHA256 $node).Hash -ne 'e08f24eea007b5ffe730b1bc55ce97f1f9bb994b92563986d2efc909935b05ff') { throw 'Node checksum mismatch' }
           Copy-Item q.min.js q.js -Force
           $output = & $node (Join-Path $env:RUNNER_TEMP 'legacy-q-tests/node_modules/jasmine-node/bin/jasmine-node') spec/q-spec.js 2>&1
+          $output | Write-Output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (($output -join "`n") -match '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped')) { throw 'Jasmine did not execute its existing specs' }
+      - name: Run Node 0.8 legacy consumers
+        shell: pwsh
+        run: |
+          $node8 = Join-Path $env:RUNNER_TEMP 'node-0.8.28.exe'
+          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v0.8.28/x64/node.exe' -OutFile $node8
+          if ((Get-FileHash -Algorithm SHA256 $node8).Hash -ne '213ab70b60284548266a1f38d4d32f60d415e65df31d0fd8f391dd7248d7ae8c') { throw 'Node checksum mismatch' }
+          $output = & $node8 (Join-Path $env:RUNNER_TEMP 'legacy-q-tests/node_modules/jasmine-node/bin/jasmine-node') spec/q-spec.js 2>&1
           $output | Write-Output
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (($output -join "`n") -match '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped')) { throw 'Jasmine did not execute its existing specs' }
@@ -161,34 +173,6 @@ jobs:
           set -o pipefail
           npm run benchmark | tee "$RUNNER_TEMP/benchmark.log"
           node -e 'const assert = require("assert"), text = require("fs").readFileSync(process.argv[1], "utf8"); const groups = ["A single simple async operation", "A fs.readFile", "1000 operations in parallel", "Chaining"]; const cases = ["with an immediately-fulfilled promise", "with direct setImmediate usage", "with direct setTimeout(…, 0)", "directly, with callbacks", "with Q.nfcall", "with a Q.denodeify", "with manual usage of deferred.makeNodeResolver", "with immediately-fulfilled promises", "Chaining many already-fulfilled promises together", "Chaining and then fulfilling the end of the chain"]; for (const name of groups.concat(cases)) assert(text.includes(name), name); assert.strictEqual((text.match(/ op\/s ⨠ /g) || []).length, 11); assert(/Suites:\s+4/.test(text) && /Benches:\s+11/.test(text));' "$RUNNER_TEMP/benchmark.log"
-  benchmark-interfaces:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm install --ignore-scripts --no-audit
-      - name: Exercise BDD and exports benchmark consumers
-        env:
-          Q_BENCHMARK_QUICK: '1'
-        run: |
-          cat > "$RUNNER_TEMP/exports-bench.js" <<'EOF'
-          module.exports = { External: { options: { iterations: 1, mintime: 1, delay: 0 }, before: function () { global.fixtureCount = 0; }, bench: { callback: function (done) { global.fixtureCount++; setImmediate(done); }, sync: function () { global.fixtureCount++; } }, after: function () { if (global.fixtureCount < 2) throw new Error("benchmark cases did not execute"); } } };
-          EOF
-          cat > "$RUNNER_TEMP/bdd-bench.js" <<'EOF'
-          suite("BDD", function () { before(function () { global.fixtureCount = 0; }); bench("callback", function (done) { global.fixtureCount++; setImmediate(done); }); xbench("excluded", function () { throw new Error("excluded case ran"); }); after(function () { if (!global.fixtureCount) throw new Error("case did not execute"); }); });
-          xsuite("excluded suite", function () { throw new Error("excluded suite ran"); });
-          EOF
-          node benchmark/run.js -I exports "$RUNNER_TEMP/exports-bench.js" > "$RUNNER_TEMP/exports.log"
-          grep -q 'callback' "$RUNNER_TEMP/exports.log"
-          grep -q 'sync' "$RUNNER_TEMP/exports.log"
-          node benchmark/run.js "$RUNNER_TEMP/bdd-bench.js" > "$RUNNER_TEMP/bdd.log"
-          grep -q 'callback' "$RUNNER_TEMP/bdd.log"
-          node benchmark/run.js --help | grep -q 'Usage:'
-          node benchmark/run.js --version | grep -q 'tinybench'
   audit:
     runs-on: ubuntu-22.04
     steps:

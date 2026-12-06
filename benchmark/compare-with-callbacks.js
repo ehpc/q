@@ -3,69 +3,72 @@
 var Q = require("../q");
 var fs = require("fs");
 
-suite("A single simple async operation", function () {
-    bench("with an immediately-fulfilled promise", function (done) {
-        Q().then(done);
-    });
-
-    bench("with direct setImmediate usage", function (done) {
-        setImmediate(done);
-    });
-
-    bench("with direct setTimeout(…, 0)", function (done) {
-        setTimeout(done, 0);
-    });
-});
-
-suite("A fs.readFile", function () {
+module.exports = function (Bench, quick) {
+    var common = {
+        time: quick ? 0 : 500,
+        iterations: quick ? 1 : 100,
+        warmup: false,
+        throws: true,
+        teardown: function () { return new Promise(function (resolve) { setTimeout(resolve, quick ? 0 : 100); }); }
+    };
+    var single = new Bench(common);
+    var readFile = new Bench(Object.assign({}, common, {
+        iterations: quick ? 1 : 1000,
+        teardown: function () { return new Promise(function (resolve) { setTimeout(resolve, quick ? 0 : 1000); }); }
+    }));
+    var parallel = new Bench(common);
     var denodeified = Q.denodeify(fs.readFile);
-
-    set("iterations", 1000);
-    set("delay", 1000);
-
-    bench("directly, with callbacks", function (done) {
-        fs.readFile(__filename, done);
-    });
-
-    bench("with Q.nfcall", function (done) {
-        Q.nfcall(fs.readFile, __filename).then(done);
-    });
-
-    bench("with a Q.denodeify'ed version", function (done) {
-        denodeified(__filename).then(done);
-    });
-
-    bench("with manual usage of deferred.makeNodeResolver", function (done) {
-        var deferred = Q.defer();
-        fs.readFile(__filename, deferred.makeNodeResolver());
-        deferred.promise.then(done);
-    });
-});
-
-suite("1000 operations in parallel", function () {
-    function makeCounter(desiredCount, ultimateCallback) {
-        var soFar = 0;
-        return function () {
-            if (++soFar === desiredCount) {
-                ultimateCallback();
-            }
-        };
-    }
     var numberOfOps = 1000;
 
-    bench("with immediately-fulfilled promises", function (done) {
-        var counter = makeCounter(numberOfOps, done);
-
-        for (var i = 0; i < numberOfOps; ++i) {
-            Q().then(counter);
-        }
+    single.add("with an immediately-fulfilled promise", function () {
+        return new Promise(function (resolve, reject) { Q().then(resolve, reject); });
+    });
+    single.add("with direct setImmediate usage", function () {
+        return new Promise(function (resolve) { setImmediate(resolve); });
+    });
+    single.add("with direct setTimeout(…, 0)", function () {
+        return new Promise(function (resolve) { setTimeout(resolve, 0); });
     });
 
-    bench("with direct setImmediate usage", function (done) {
-        var counter = makeCounter(numberOfOps, done);
-
-        for (var i = 0; i < numberOfOps; ++i) {
-            setImmediate(counter);
-        }
+    readFile.add("directly, with callbacks", function () {
+        return new Promise(function (resolve, reject) {
+            fs.readFile(__filename, function (err) { if (err) reject(err); else resolve(); });
+        });
     });
-});
+    readFile.add("with Q.nfcall", function () {
+        return new Promise(function (resolve, reject) { Q.nfcall(fs.readFile, __filename).then(resolve, reject); });
+    });
+    readFile.add("with a Q.denodeify\u0027ed version", function () {
+        return new Promise(function (resolve, reject) { denodeified(__filename).then(resolve, reject); });
+    });
+    readFile.add("with manual usage of deferred.makeNodeResolver", function () {
+        return new Promise(function (resolve, reject) {
+            var deferred = Q.defer();
+            fs.readFile(__filename, deferred.makeNodeResolver());
+            deferred.promise.then(resolve, reject);
+        });
+    });
+
+    function makeCounter(desiredCount, resolve) {
+        var soFar = 0;
+        return function () { if (++soFar === desiredCount) resolve(); };
+    }
+    parallel.add("with immediately-fulfilled promises", function () {
+        return new Promise(function (resolve) {
+            var counter = makeCounter(numberOfOps, resolve);
+            for (var i = 0; i < numberOfOps; ++i) Q().then(counter);
+        });
+    });
+    parallel.add("with direct setImmediate usage", function () {
+        return new Promise(function (resolve) {
+            var counter = makeCounter(numberOfOps, resolve);
+            for (var i = 0; i < numberOfOps; ++i) setImmediate(counter);
+        });
+    });
+
+    return [
+        { name: "A single simple async operation", benchmark: single },
+        { name: "A fs.readFile", benchmark: readFile },
+        { name: "1000 operations in parallel", benchmark: parallel }
+    ];
+};
