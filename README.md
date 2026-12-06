@@ -858,3 +858,8 @@ You can view the results of the Q test suite [in your browser][tests]!
 Copyright 2009–2014 Kristopher Michael Kowal
 MIT License (enclosed)
 
+
+
+## Benchmarks
+
+Run `npm run benchmark` with the development dependencies installed on Node.js 22 or newer. The benchmarks use Tinybench and wrap asynchronous callbacks and Q promises in native promises for measurement. Compare the relative results within a run; their absolute timings are not directly comparable to results from the former Matcha runner.

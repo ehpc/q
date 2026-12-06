@@ -2227,7 +2227,8 @@ if (typeof require === "function") {
                 d = domain.create();
             });
             afterEach(function() {
-                d.dispose();
+                d.exit();
+                d.removeAllListeners();
             });
 
             it("should work for non-promise async inside a promise handler",

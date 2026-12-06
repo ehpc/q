@@ -1,0 +1,175 @@
+name: Q build security validation
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - '.travis.yml'
+      - 'README.md'
+      - 'Gruntfile.js'
+      - 'q.js'
+      - 'spec/**'
+      - 'benchmark/**'
+      - '.github/workflows/grunt-security.yml'
+permissions:
+  contents: read
+jobs:
+  minified-consumers:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --ignore-scripts --no-audit
+      - run: npm run lint
+      - run: npm run minify
+      - name: Exercise existing Q behavior against the generated artifact
+        run: |
+          cp q.min.js q.js
+          ./node_modules/.bin/jasmine-node spec/q-spec.js | tee "$RUNNER_TEMP/jasmine.log"
+          grep -Eq '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped' "$RUNNER_TEMP/jasmine.log"
+  legacy-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --ignore-scripts --no-audit
+      - run: npm run minify
+      - run: npm install --prefix "$env:RUNNER_TEMP\legacy-q-tests" --no-save --ignore-scripts --no-audit jasmine-node@1.11.0 walkdir@0.0.7
+      - name: Verify official Node 0.6 binary and run existing Q consumers
+        shell: pwsh
+        run: |
+          $node = Join-Path $env:RUNNER_TEMP 'node-0.6.21.exe'
+          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v0.6.21/x64/node.exe' -OutFile $node
+          if ((Get-FileHash -Algorithm SHA256 $node).Hash -ne 'e08f24eea007b5ffe730b1bc55ce97f1f9bb994b92563986d2efc909935b05ff') { throw 'Node checksum mismatch' }
+          Copy-Item q.min.js q.js -Force
+          $output = & $node (Join-Path $env:RUNNER_TEMP 'legacy-q-tests/node_modules/jasmine-node/bin/jasmine-node') spec/q-spec.js 2>&1
+          $output | Write-Output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (($output -join "`n") -match '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped')) { throw 'Jasmine did not execute its existing specs' }
+      - name: Run Node 0.8 legacy consumers
+        shell: pwsh
+        run: |
+          $node8 = Join-Path $env:RUNNER_TEMP 'node-0.8.28.exe'
+          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v0.8.28/x64/node.exe' -OutFile $node8
+          if ((Get-FileHash -Algorithm SHA256 $node8).Hash -ne '213ab70b60284548266a1f38d4d32f60d415e65df31d0fd8f391dd7248d7ae8c') { throw 'Node checksum mismatch' }
+          $output = & $node8 (Join-Path $env:RUNNER_TEMP 'legacy-q-tests/node_modules/jasmine-node/bin/jasmine-node') spec/q-spec.js 2>&1
+          $output | Write-Output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (($output -join "`n") -match '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped')) { throw 'Jasmine did not execute its existing specs' }
+      - name: Run domain-supporting legacy consumers
+        shell: pwsh
+        run: |
+          $node10 = Join-Path $env:RUNNER_TEMP 'node-0.10.48.exe'
+          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v0.10.48/x64/node.exe' -OutFile $node10
+          if ((Get-FileHash -Algorithm SHA256 $node10).Hash -ne '5d8cb2b12068166be30b48dcfd03bb46aee81d9e61f13fe4a650603e9ab1b951') { throw 'Node checksum mismatch' }
+          $output = & $node10 (Join-Path $env:RUNNER_TEMP 'legacy-q-tests/node_modules/jasmine-node/bin/jasmine-node') spec/q-spec.js 2>&1
+          $output | Write-Output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (($output -join "`n") -match '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped')) { throw 'Jasmine did not execute its existing specs' }
+  conformance:
+    timeout-minutes: 3
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - name: Verify installed historical conformance suite discovery
+        run: node -e 'const assert = require("assert"), fs = require("fs"); const files = fs.readdirSync("node_modules/promises-aplus-tests/lib/tests").filter(x => x.endsWith(".js")).sort(); assert.deepStrictEqual(files, [1, 2, 3, 4, 5, 6].map(n => "3.2." + n + ".js")); console.log(files.join(", "));'
+      - run: |
+          set -o pipefail
+          npm test | tee "$RUNNER_TEMP/conformance.log"
+          grep -Eq '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped' "$RUNNER_TEMP/conformance.log"
+          grep -Eq '243 passing' "$RUNNER_TEMP/conformance.log"
+  mocha-diff-report:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - name: Check real mismatch reporting
+        run: |
+          cat > "$RUNNER_TEMP/mocha-diff.cjs" <<'EOF'
+          const assert = require("assert");
+          describe("diff", function () { it("shows both sides", function () { assert.deepStrictEqual({name: "Alice"}, {name: "Bob"}); }); });
+          EOF
+          if ./node_modules/.bin/mocha --reporter spec "$RUNNER_TEMP/mocha-diff.cjs" > "$RUNNER_TEMP/mocha-diff.log" 2>&1; then echo 'Mismatch unexpectedly passed'; exit 1; fi
+          grep -q 'Alice' "$RUNNER_TEMP/mocha-diff.log"
+          grep -q 'Bob' "$RUNNER_TEMP/mocha-diff.log"
+          grep -q '1 failing' "$RUNNER_TEMP/mocha-diff.log"
+          grep -Fq '+ expected - actual' "$RUNNER_TEMP/mocha-diff.log"
+  watcher:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - name: Run autotest and observe a real file change
+        run: |
+          ./node_modules/.bin/jasmine-node --autotest spec/q-spec.js > "$RUNNER_TEMP/watch.log" 2>&1 &
+          pid=$!
+          trap 'kill $pid 2>/dev/null || true' EXIT
+          for i in {1..20}; do grep -q 'Watching for changes' "$RUNNER_TEMP/watch.log" && break; sleep 1; done
+          grep -q 'Watching for changes' "$RUNNER_TEMP/watch.log"
+          sleep 1
+          printf '\n' >> spec/q-spec.js
+          for i in {1..20}; do grep -q 'q-spec.js was changed' "$RUNNER_TEMP/watch.log" && [ "$(grep -c 'Finished in' "$RUNNER_TEMP/watch.log")" -ge 2 ] && break; sleep 1; done
+          grep -q 'q-spec.js was changed' "$RUNNER_TEMP/watch.log"
+          [ "$(grep -c 'Finished in' "$RUNNER_TEMP/watch.log")" -ge 2 ]
+  coverage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - run: ./node_modules/.bin/c8 --reporter=html --reports-dir=cover_html node node_modules/jasmine-node/bin/jasmine-node spec
+  benchmark:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - name: Exercise every existing benchmark case
+        env:
+          Q_BENCHMARK_QUICK: '1'
+        run: |
+          set -o pipefail
+          npm run benchmark | tee "$RUNNER_TEMP/benchmark.log"
+          node -e 'const assert = require("assert"), text = require("fs").readFileSync(process.argv[1], "utf8"); const groups = ["A single simple async operation", "A fs.readFile", "1000 operations in parallel", "Chaining"]; const expected = ["with an immediately-fulfilled promise", "with direct setImmediate usage", "with direct setTimeout(…, 0)", "directly, with callbacks", "with Q.nfcall", "with a Q.denodeify" + String.fromCharCode(39) + "ed version", "with manual usage of deferred.makeNodeResolver", "with immediately-fulfilled promises", "with direct setImmediate usage", "Chaining many already-fulfilled promises together", "Chaining and then fulfilling the end of the chain"]; for (const name of groups) assert(text.includes(name), name); const lines = text.split(String.fromCharCode(10)).filter(line => line.includes(" op/s ⨠ ")); assert.strictEqual(lines.length, 11); const names = lines.map(line => { const parts = line.split(" op/s ⨠ "); assert.strictEqual(parts.length, 2); assert(/^[0-9][0-9,]*([.][0-9]+)?([eE][+-]?[0-9]+)?$/.test(parts[0]), line); const rate = Number(parts[0].replaceAll(",", "")); assert(Number.isFinite(rate) && rate > 0, line); return parts[1]; }); assert.deepStrictEqual(names.sort(), expected.sort()); assert(text.includes("Suites:  4") && text.includes("Benches: 11"));' "$RUNNER_TEMP/benchmark.log"
+  audit:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --ignore-scripts --no-audit
+      - run: npm audit
