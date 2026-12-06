@@ -47,9 +47,7 @@
     "jasmine-node": "1.11.0",
     "opener": "*",
     "promises-aplus-tests": "1.x",
-    "grunt": "^1.6.1",
-    "grunt-cli": "^1.5.0",
-    "grunt-contrib-uglify": "^5.2.2",
+    "uglify-js": "^3.19.3",
     "matcha": "~0.2.0"
   },
   "scripts": {
@@ -58,8 +56,8 @@
     "benchmark": "matcha",
     "lint": "jshint q.js",
     "cover": "cover run node_modules/jasmine-node/bin/jasmine-node spec && cover report html && opener cover_html/index.html",
-    "minify": "grunt",
-    "prepublish": "grunt"
+    "minify": "uglifyjs q.js --compress --mangle --output q.min.js",
+    "prepublish": "npm run minify"
   },
   "overlay": {
     "teleport": {
