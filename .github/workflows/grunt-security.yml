@@ -6,6 +6,7 @@ on:
       - 'Gruntfile.js'
       - 'q.js'
       - 'spec/**'
+      - 'benchmark/**'
       - '.github/workflows/grunt-security.yml'
 permissions:
   contents: read
@@ -143,6 +144,22 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit
       - run: ./node_modules/.bin/c8 --reporter=html --reports-dir=cover_html node node_modules/jasmine-node/bin/jasmine-node spec
+  benchmark:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - name: Exercise every existing benchmark case
+        env:
+          Q_BENCHMARK_QUICK: '1'
+        run: |
+          npm run benchmark | tee "$RUNNER_TEMP/benchmark.log"
+          node -e 'const assert = require("assert"), text = require("fs").readFileSync(process.argv[1], "utf8"); const groups = ["A single simple async operation", "A fs.readFile", "1000 operations in parallel", "Chaining"]; const cases = ["with an immediately-fulfilled promise", "with direct setImmediate usage", "with direct setTimeout(…, 0)", "directly, with callbacks", "with Q.nfcall", "with a Q.denodeify", "with manual usage of deferred.makeNodeResolver", "with immediately-fulfilled promises", "Chaining many already-fulfilled promises together", "Chaining and then fulfilling the end of the chain"]; for (const name of groups.concat(cases)) assert(text.includes(name), name); assert.strictEqual((text.match(/ op\/s ⨠ /g) || []).length, 11); assert(/Suites:\s+4/.test(text) && /Benches:\s+11/.test(text));' "$RUNNER_TEMP/benchmark.log"
   audit:
     runs-on: ubuntu-22.04
     steps:
@@ -153,5 +170,4 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --ignore-scripts --no-audit
-      - run: node -e 'const p = require("electron/package.json"); console.log(JSON.stringify({name:p.name,version:p.version,description:p.description,repository:p.repository,main:p.main}))'
       - run: npm audit
