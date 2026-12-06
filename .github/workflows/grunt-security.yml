@@ -158,6 +158,7 @@ jobs:
         env:
           Q_BENCHMARK_QUICK: '1'
         run: |
+          set -o pipefail
           npm run benchmark | tee "$RUNNER_TEMP/benchmark.log"
           node -e 'const assert = require("assert"), text = require("fs").readFileSync(process.argv[1], "utf8"); const groups = ["A single simple async operation", "A fs.readFile", "1000 operations in parallel", "Chaining"]; const cases = ["with an immediately-fulfilled promise", "with direct setImmediate usage", "with direct setTimeout(…, 0)", "directly, with callbacks", "with Q.nfcall", "with a Q.denodeify", "with manual usage of deferred.makeNodeResolver", "with immediately-fulfilled promises", "Chaining many already-fulfilled promises together", "Chaining and then fulfilling the end of the chain"]; for (const name of groups.concat(cases)) assert(text.includes(name), name); assert.strictEqual((text.match(/ op\/s ⨠ /g) || []).length, 11); assert(/Suites:\s+4/.test(text) && /Benches:\s+11/.test(text));' "$RUNNER_TEMP/benchmark.log"
   audit:
