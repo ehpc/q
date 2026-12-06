@@ -84,24 +84,13 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit
+      - name: Verify installed historical conformance suite discovery
+        run: node -e 'const assert = require("assert"), fs = require("fs"); const files = fs.readdirSync("node_modules/promises-aplus-tests/lib/tests").filter(x => x.endsWith(".js")).sort(); assert.deepStrictEqual(files, [1, 2, 3, 4, 5, 6].map(n => "3.2." + n + ".js")); console.log(files.join(", "));'
       - run: |
           set -o pipefail
           npm test | tee "$RUNNER_TEMP/conformance.log"
           grep -Eq '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped' "$RUNNER_TEMP/conformance.log"
-          grep -Eq '[1-9][0-9]* passing' "$RUNNER_TEMP/conformance.log"
-  promises-aplus:
-    timeout-minutes: 3
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm install --ignore-scripts --no-audit
-      - run: node -e 'console.log(require("fs").readdirSync("node_modules/promises-aplus-tests/lib/tests").filter(x => x.endsWith(".js")).sort())'
-      - run: ./node_modules/.bin/promises-aplus-tests spec/aplus-adapter
+          grep -Eq '243 passing' "$RUNNER_TEMP/conformance.log"
   mocha-diff-report:
     runs-on: ubuntu-22.04
     steps:
@@ -172,7 +161,7 @@ jobs:
         run: |
           set -o pipefail
           npm run benchmark | tee "$RUNNER_TEMP/benchmark.log"
-          node -e 'const assert = require("assert"), text = require("fs").readFileSync(process.argv[1], "utf8"); const groups = ["A single simple async operation", "A fs.readFile", "1000 operations in parallel", "Chaining"]; const cases = ["with an immediately-fulfilled promise", "with direct setImmediate usage", "with direct setTimeout(…, 0)", "directly, with callbacks", "with Q.nfcall", "with a Q.denodeify", "with manual usage of deferred.makeNodeResolver", "with immediately-fulfilled promises", "Chaining many already-fulfilled promises together", "Chaining and then fulfilling the end of the chain"]; for (const name of groups.concat(cases)) assert(text.includes(name), name); assert.strictEqual((text.match(/ op\/s ⨠ /g) || []).length, 11); assert(/Suites:\s+4/.test(text) && /Benches:\s+11/.test(text));' "$RUNNER_TEMP/benchmark.log"
+          node -e 'const assert = require("assert"), text = require("fs").readFileSync(process.argv[1], "utf8"); const groups = ["A single simple async operation", "A fs.readFile", "1000 operations in parallel", "Chaining"]; const expected = ["with an immediately-fulfilled promise", "with direct setImmediate usage", "with direct setTimeout(…, 0)", "directly, with callbacks", "with Q.nfcall", "with a Q.denodeify" + String.fromCharCode(39) + "ed version", "with manual usage of deferred.makeNodeResolver", "with immediately-fulfilled promises", "with direct setImmediate usage", "Chaining many already-fulfilled promises together", "Chaining and then fulfilling the end of the chain"]; for (const name of groups) assert(text.includes(name), name); const lines = text.split(String.fromCharCode(10)).filter(line => line.includes(" op/s ⨠ ")); assert.strictEqual(lines.length, 11); const names = lines.map(line => { const parts = line.split(" op/s ⨠ "); assert.strictEqual(parts.length, 2); assert(/^[0-9][0-9,]*([.][0-9]+)?([eE][+-]?[0-9]+)?$/.test(parts[0]), line); const rate = Number(parts[0].replaceAll(",", "")); assert(Number.isFinite(rate) && rate > 0, line); return parts[1]; }); assert.deepStrictEqual(names.sort(), expected.sort()); assert(/Suites:[[:space:]]+4/.test(text) && /Benches:[[:space:]]+11/.test(text));' "$RUNNER_TEMP/benchmark.log"
   audit:
     runs-on: ubuntu-22.04
     steps:

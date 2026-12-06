@@ -12,8 +12,10 @@ async function main() {
         var results = await group.benchmark.run();
         results.forEach(function (task) {
             if (task.result.state !== "completed") throw new Error("Benchmark did not complete: " + task.name);
-            var ops = Math.round(1000 / task.result.period);
-            console.log(String(ops).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " op/s ⨠ " + task.name);
+            var ops = task.result.throughput.mean;
+            if (!Number.isFinite(ops) || ops <= 0) throw new Error("Invalid benchmark throughput: " + task.name);
+            var display = ops < 1 ? ops.toPrecision(3) : Math.round(ops).toLocaleString("en-US");
+            console.log(display + " op/s ⨠ " + task.name);
             count++;
         });
         console.log("");
