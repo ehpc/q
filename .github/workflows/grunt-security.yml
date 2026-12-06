@@ -101,11 +101,15 @@ jobs:
       - run: npm install --ignore-scripts --no-audit
       - name: Check real mismatch reporting
         run: |
-          printf 'const assert = require(\"assert\"); describe(\"diff\", function () { it(\"shows both sides\", function () { assert.deepStrictEqual({name: \"Alice\"}, {name: \"Bob\"}); }); });\n' > "$RUNNER_TEMP/mocha-diff.cjs"
+          cat > "$RUNNER_TEMP/mocha-diff.cjs" <<'EOF'
+          const assert = require("assert");
+          describe("diff", function () { it("shows both sides", function () { assert.deepStrictEqual({name: "Alice"}, {name: "Bob"}); }); });
+          EOF
           if ./node_modules/.bin/mocha --reporter spec "$RUNNER_TEMP/mocha-diff.cjs" > "$RUNNER_TEMP/mocha-diff.log" 2>&1; then echo 'Mismatch unexpectedly passed'; exit 1; fi
           grep -q 'Alice' "$RUNNER_TEMP/mocha-diff.log"
           grep -q 'Bob' "$RUNNER_TEMP/mocha-diff.log"
-          grep -q 'expected' "$RUNNER_TEMP/mocha-diff.log"
+          grep -q '1 failing' "$RUNNER_TEMP/mocha-diff.log"
+          grep -Fq '+ expected - actual' "$RUNNER_TEMP/mocha-diff.log"
   watcher:
     runs-on: ubuntu-22.04
     steps:
