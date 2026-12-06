@@ -47,6 +47,17 @@ jobs:
           Copy-Item q.min.js q.js -Force
           & $node node_modules/jasmine-node/bin/jasmine-node spec/q-spec.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  conformance:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit
+      - run: npm test
   audit:
     runs-on: ubuntu-22.04
     steps:
