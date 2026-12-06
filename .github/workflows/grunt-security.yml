@@ -20,6 +20,7 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --ignore-scripts --no-audit
+      - run: npm run lint
       - run: npm run minify
       - name: Exercise existing Q behavior against the generated artifact
         run: |
