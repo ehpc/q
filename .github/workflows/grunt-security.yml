@@ -50,17 +50,18 @@ jobs:
           $output | Write-Output
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (($output -join "`n") -match '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped')) { throw 'Jasmine did not execute its existing specs' }
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '8.17.0'
       - name: Run domain-supporting legacy consumers
         shell: pwsh
         run: |
-          $output = & node (Join-Path $env:RUNNER_TEMP 'legacy-q-tests/node_modules/jasmine-node/bin/jasmine-node') spec/q-spec.js 2>&1
+          $node10 = Join-Path $env:RUNNER_TEMP 'node-0.10.48.exe'
+          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v0.10.48/x64/node.exe' -OutFile $node10
+          if ((Get-FileHash -Algorithm SHA256 $node10).Hash -ne '5d8cb2b12068166be30b48dcfd03bb46aee81d9e61f13fe4a650603e9ab1b951') { throw 'Node checksum mismatch' }
+          $output = & $node10 (Join-Path $env:RUNNER_TEMP 'legacy-q-tests/node_modules/jasmine-node/bin/jasmine-node') spec/q-spec.js 2>&1
           $output | Write-Output
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (($output -join "`n") -match '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped')) { throw 'Jasmine did not execute its existing specs' }
   conformance:
+    timeout-minutes: 3
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -76,6 +77,7 @@ jobs:
           grep -Eq '[1-9][0-9]* tests, [1-9][0-9]* assertions, 0 failures, 0 skipped' "$RUNNER_TEMP/conformance.log"
           grep -Eq '[1-9][0-9]* passing' "$RUNNER_TEMP/conformance.log"
   promises-aplus:
+    timeout-minutes: 3
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
